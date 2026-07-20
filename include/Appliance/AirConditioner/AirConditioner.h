@@ -31,6 +31,10 @@ class AirConditioner : public ApplianceBase {
   float getIndoorTemp() const { return this->m_indoorTemp; }
   float getOutdoorTemp() const { return this->m_outdoorTemp; }
   float getIndoorHum() const { return this->m_indoorHumidity; }
+
+  float getIndoorHum() const { return this->m_indoorHumidity; }
+  float getRealIndoorHum() const { return this->m_realIndoorHumidity; }
+
   float getPowerUsage() const { return this->m_powerUsage; }
   Mode getMode() const { return this->m_mode; }
   SwingMode getSwingMode() const { return this->m_swingMode; }
@@ -44,6 +48,10 @@ class AirConditioner : public ApplianceBase {
   void m_getStatus();
   void m_setStatus(StatusData status);
   void m_displayToggle();
+
+  void m_getHumidityB1();
+  void m_parseHumidityB1(const FrameData &data);
+
   ResponseStatus m_readStatus(FrameData data);
   Capabilities m_capabilities{};
   Timer m_powerUsageTimer;
@@ -52,6 +60,10 @@ class AirConditioner : public ApplianceBase {
   float m_outdoorTemp{};
   float m_targetTemp{};
   float m_powerUsage{};
+
+  float m_realIndoorHumidity{NAN};
+  Timer m_humidityTimer;
+
   Mode m_mode{Mode::MODE_OFF};
   Preset m_preset{Preset::PRESET_NONE};
   FanMode m_fanMode{FanMode::FAN_AUTO};
@@ -60,6 +72,21 @@ class AirConditioner : public ApplianceBase {
   StatusData m_status{};
   bool m_sendControl{};
 };
+
+
+class QueryHumidityB1Data : public FrameData {
+ public:
+  QueryHumidityB1Data()
+      : FrameData({
+            0xB1,
+            0x01,  // one property requested
+            0x15,  // indoor humidity
+            0x00}) {
+    appendCRC();
+  }
+};
+
+
 
 }  // namespace ac
 }  // namespace midea

@@ -11,12 +11,20 @@ static const char *TAG = "AirConditioner";
 void AirConditioner::m_setup() {
   if (this->m_autoconfStatus != AUTOCONF_DISABLED)
     this->m_getCapabilities();
+
   this->m_timerManager.registerTimer(this->m_powerUsageTimer);
-  this->m_powerUsageTimer.setCallback([this](Timer *timer) {
+  this->m_powerUsageTimer.setCallback(Timer *timer {
     timer->reset();
     this->m_getPowerUsage();
   });
   this->m_powerUsageTimer.start(30000);
+
+  this->m_timerManager.registerTimer(this->m_humidityTimer);
+  this->m_humidityTimer.setCallback(Timer *timer {
+    timer->reset();
+    this->m_getHumidityB1();
+  });
+  this->m_humidityTimer.start(60000);
 }
 
 static bool checkConstraints(const Mode &mode, const Preset &preset) {
@@ -190,6 +198,46 @@ void AirConditioner::m_displayToggle() {
   );
 }
 
+void AirConditioner::m_getHumidityB1() {
+  QueryHumidityB1Data data{};
+
+  LOG_D(TAG, "Enqueuing a GET_HUMIDITY_B1(0xB1) request...");
+
+  this->m_queueRequest(
+      FrameType::DEVICE_QUERY,
+      std::move(data),
+      FrameData data -> ResponseStatus {
+        if (!data.hasID(0xB1))
+          return ResponseStatus::RESPONSE_WRONG;
+
+        this->m_parseHumidityB1(data);
+        return ResponseStatus::RESPONSE_OK;
+      });
+}
+
+void AirConditioner::m_parseHumidityB1(const FrameData &data) {
+  const uint8_t *p = data.data();
+
+  uint8_t idx = 2;
+  uint8_t num = p[1];
+
+  while (num--) {
+    uint8_t property = p[idx];
+    uint8_t len = p[idx + 2];
+
+    if (property == 0x15 && len >= 1) {
+      float humidity = p[idx + 3];
+
+      if (humidity != this->m_realIndoorHumidity) {
+        this->m_realIndoorHumidity = humidity;
+        this->sendUpdate();
+      }
+    }
+
+    idx += 3 + len;
+  }
+}
+
 template<typename T>
 void setProperty(T &property, const T &value, bool &update) {
   if (property != value) {
@@ -218,9 +266,20 @@ ResponseStatus AirConditioner::m_readStatus(FrameData data) {
   setProperty(this->m_indoorTemp, newStatus.getIndoorTemp(), hasUpdate);
   setProperty(this->m_outdoorTemp, newStatus.getOutdoorTemp(), hasUpdate);
   setProperty(this->m_indoorHumidity, newStatus.getHumiditySetpoint(), hasUpdate);
-  if (hasUpdate)
-    this->sendUpdate();
-  return ResponseStatus::RESPONSE_OK;
+if (!std::isnan(this->m_realIndoorHumidity)) {
+  setProperty(
+      this->m_indoorHumidity,
+      this->m_realIndoorHumidity,
+      hasUpdate);
+}
+
+if (hasUpdate)
+  this->sendUpdate();
+
+if (std::isnan(this->m_realIndoorHumidity))
+  this->m_getHumidityB1();
+
+return ResponseStatus::RESPONSE_OK;
 }
 
 }  // namespace ac
